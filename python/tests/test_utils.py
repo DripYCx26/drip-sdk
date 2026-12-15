@@ -194,3 +194,31 @@ class TestUSDCFormatting:
         assert parse_usdc_amount("1.00") == 1000000
         assert parse_usdc_amount("$1.50") == 1500000
         assert parse_usdc_amount("0.01") == 10000
+
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            ("8.2", 8_200_000),
+            ("$0.000249", 249),
+            ("0.14", 140_000),
+            ("1.15", 1_150_000),
+            ("19.99", 19_990_000),
+            ("  $2.5 ", 2_500_000),
+            ("0.0000019", 1),  # extra digits truncate toward zero
+            ("-1.15", -1_150_000),
+            ("-0.0000019", -1),
+        ],
+    )
+    def test_parse_usdc_amount_exact_decimals(self, text: str, expected: int) -> None:
+        """Decimal strings must convert exactly, not via binary floats."""
+        assert parse_usdc_amount(text) == expected
+
+    def test_parse_usdc_amount_six_decimal_sweep(self) -> None:
+        """Every six-decimal amount below $0.01 must round-trip to its micro-units."""
+        for i in range(10_000):
+            assert parse_usdc_amount(f"0.{i:06d}") == i
+
+    @pytest.mark.parametrize("text", ["abc", "", "$", "1,000", "NaN", "Infinity", "-Infinity", "1e9999999"])
+    def test_parse_usdc_amount_invalid_raises_value_error(self, text: str) -> None:
+        with pytest.raises(ValueError):
+            parse_usdc_amount(text)
