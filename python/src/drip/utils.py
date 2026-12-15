@@ -11,6 +11,7 @@ import hashlib
 import hmac
 import secrets
 import time
+from decimal import ROUND_DOWN, Decimal
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -292,13 +293,23 @@ def parse_usdc_amount(amount_str: str) -> int:
         amount_str: Amount as a string, e.g., "1.23" or "$1.23".
 
     Returns:
-        Amount in the smallest unit (6 decimals).
+        Amount in the smallest unit (6 decimals). Digits beyond 6 decimals
+        are truncated toward zero.
+
+    Raises:
+        ValueError: If the string is not a finite decimal number.
     """
     # Remove $ prefix if present
     clean = amount_str.strip()
     if clean.startswith("$"):
         clean = clean[1:]
 
-    # Parse and convert to wei
-    amount_dollars = float(clean)
-    return int(amount_dollars * 1_000_000)
+    # Parse as Decimal: binary floats truncate exact decimals (e.g. "8.2" -> 8_199_999).
+    # Digits beyond 6 decimals truncate toward zero, as int(float) did.
+    try:
+        amount_dollars = Decimal(clean)
+        if not amount_dollars.is_finite():
+            raise ValueError
+        return int((amount_dollars * 1_000_000).to_integral_value(rounding=ROUND_DOWN))
+    except (ArithmeticError, ValueError):
+        raise ValueError(f"Invalid USDC amount: {amount_str!r}")
